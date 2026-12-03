@@ -32,6 +32,15 @@ class ApiTests(unittest.TestCase):
         cls.state.shutdown()
         cls.httpd.shutdown()
 
+    def setUp(self) -> None:
+        # 每个用例前把版本选择复位为 v1，避免大样例 vbig 污染后续用例的等待时长
+        meta = self.get("/api/meta")
+        for shard in meta["shards"]:
+            self.call(
+                "/api/version",
+                {"shard_id": shard["id"], "version": "v1"},
+            )
+
     def call(self, path, body=None, expect=200):
         data = json.dumps(body if body is not None else {}).encode("utf-8")
         headers = {"Content-Type": "application/json"}
@@ -134,6 +143,76 @@ class ApiTests(unittest.TestCase):
         self.call("/api/version", {"shard_id": "A", "version": "v1"})
         self.call("/api/version", {"shard_id": "B", "version": "v1"})
         self.call("/api/start", {"k": 1})
+        self.wait_status("done")
+
+    def test_memory_saving_big_sample(self):
+        """省内存模式大样例：读过的服务数远超 K+页大小，仍正确出榜并暴露内存指标。"""
+        meta_page_size = self.get("/api/meta")["page_size"]
+        self.call("/api/version", {"shard_id": "A", "version": "vbig"})
+        self.call("/api/version", {"shard_id": "B", "version": "vbig"})
+        snap = self.call("/api/start", {"k": 2, "memory_saving": True})
+        sess0 = snap["session"]
+        self.assertTrue(sess0["memory_saving"])
+        self.assertEqual(sess0["resident_limit"], 2 + meta_page_size)
+        # 运行过程中常驻数不超过上限（大样例动作多，给足后台推进时间）
+        deadline = time.time() + 90
+        last = sess0
+        while time.time() < deadline:
+            last = self.get("/api/state")["session"]
+            self.assertLessEqual(last["resident"], last["resident_limit"])
+            if last["status"] in ("done", "error"):
+                break
+            time.sleep(0.1)
+        self.assertEqual(last["status"], "done")
+        self.assertEqual(
+            [r["service"] for r in last["topk"]], ["t1", "t2"]
+        )
+        # 页面指标：常驻峰值、各片实读行数、点查次数
+        self.assertLessEqual(last["resident_peak"], last["resident_limit"])
+        self.assertEqual(last["stats"]["A"]["rows_read"], 42)
+        self.assertEqual(last["stats"]["B"]["rows_read"], 42)
+        self.assertEqual(last["stats"]["A"]["point_lookups"], 40)
+        self.assertEqual(last["stats"]["B"]["point_lookups"], 42)
+        # 出榜后中间数据已释放
+        self.assertEqual(last["resident"], 0)
+        self.assertEqual(last["candidates"], [])
+        self.assertEqual(len(last["logs"]), 50)
+        # 恢复版本，避免影响其它用例
+        self.call("/api/version", {"shard_id": "A", "version": "v1"})
+        self.call("/api/version", {"shard_id": "B", "version": "v1"})
+
+    def test_memory_saving_matches_normal_and_bad_flag(self):
+        """省内存开关默认关；非法布尔值 400；省内存与普通模式榜单一致。"""
+        snap = self.call("/api/start", {"k": 3})
+        self.assertFalse(snap["session"]["memory_saving"])
+        normal = self.wait_status("done")
+        normal_top = [r["service"] for r in normal["topk"]]
+
+        bad = self.call(
+            "/api/start", {"k": 3, "memory_saving": "yes"}, expect=400
+        )
+        self.assertIn("memory_saving", bad["error"])
+
+        self.call("/api/start", {"k": 3, "memory_saving": True})
+        bounded = self.wait_status("done")
+        self.assertTrue(bounded["memory_saving"])
+        self.assertEqual(
+            [r["service"] for r in bounded["topk"]], normal_top
+        )
+        self.assertLessEqual(
+            bounded["resident_peak"], bounded["resident_limit"]
+        )
+
+    def test_memory_saving_failure_round(self):
+        """省内存模式下读失败：error 轮释放中间数据，换轮恢复。"""
+        self.call("/api/version", {"shard_id": "A", "version": "vfail"})
+        self.call("/api/start", {"k": 2, "memory_saving": True})
+        sess = self.wait_status("error")
+        self.assertIn("读取失败", sess["error"])
+        self.assertEqual(sess["resident"], 0)
+        self.assertEqual(sess["candidates"], [])
+        self.call("/api/version", {"shard_id": "A", "version": "v1"})
+        self.call("/api/start", {"k": 2, "memory_saving": True})
         self.wait_status("done")
 
     def test_static_index(self):

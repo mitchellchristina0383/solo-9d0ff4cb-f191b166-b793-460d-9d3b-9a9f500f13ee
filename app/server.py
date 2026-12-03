@@ -61,10 +61,16 @@ class AppState:
             ],
         }
 
-    def start(self, k: int) -> dict:
+    def start(self, k: int, memory_saving: bool = False) -> dict:
         with self.lock:
             versions = dict(self.selected_versions)
-            self.session = TopKSession(k=k, shards=list(self.shards), versions=versions)
+            # 换轮：旧 session 引用在此被替换，其内存（含中间数据）随之可被回收
+            self.session = TopKSession(
+                k=k,
+                shards=list(self.shards),
+                versions=versions,
+                memory_saving=memory_saving,
+            )
             return self._state_locked()
 
     def state(self) -> dict:
@@ -203,7 +209,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
                     self._send_json({"error": "K 必须是正整数"}, status=400)
                     return
-                self._send_json(APP.start(k))
+                memory_saving = data.get("memory_saving", False)
+                if not isinstance(memory_saving, bool):
+                    self._send_json(
+                        {"error": "memory_saving 必须是布尔值"}, status=400
+                    )
+                    return
+                self._send_json(APP.start(k, memory_saving))
             elif path == "/api/pause":
                 self._send_json(APP.pause())
             elif path == "/api/resume":

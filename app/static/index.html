@@ -65,13 +65,19 @@
     <div class="row" id="versionRow"></div>
     <div class="row" style="margin-top:12px">
       <label>K = <input type="number" id="k" min="1" step="1" value="3" style="width:90px" /></label>
+      <label style="display:flex;align-items:center;gap:6px">
+        <input type="checkbox" id="memSaving" /> 省内存模式（常驻服务数 ≤ K + 一页行数，仍查全局前 K）
+      </label>
       <button class="primary" id="btnStart">开查（新一轮）</button>
       <button class="warn" id="btnPause" disabled>暂停</button>
       <button class="plain" id="btnResume" disabled>继续</button>
       <button class="plain" id="btnStep" disabled>单步（暂停时）</button>
     </div>
     <div class="hint">规则：按两个分片字节之和取全局前 K，缺项算 0；同分按服务名升序。
-      本轮沿用开查时锁定的版本；暂停时可换版，下一轮才读新版。</div>
+      本轮沿用开查时锁定的版本；暂停时可换版，下一轮才读新版。<br/>
+      省内存模式：候选/去重记录/点查缓存合计，同一轮内存里同时保留的服务数最多为
+      <b>K + 一页行数</b>；执行轨迹只留最近 50 条；出榜或报错后释放中间数据。
+      可在两片都选 <code>vbig</code> 版本、K 填 2 演示：读过的服务数远超内存上限仍能正确出榜。</div>
   </section>
 
   <div id="errorbox"></div>
@@ -83,6 +89,12 @@
       <span>阶段：<span class="badge b-scan" id="stageBadge">-</span></span>
       <span>动作轮次：<b id="turn">0</b></span>
       <span>未见服务总量上界（阈值）：<b id="threshold">-</b></span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span>常驻服务数（候选+去重+点查缓存）：<b id="resident">0</b></span>
+      <span>本轮峰值：<b id="residentPeak">0</b></span>
+      <span>内存上限（K + 一页行数）：<b id="residentLimit">-</b></span>
+      <span class="badge b-scan" id="modeBadge">普通模式</span>
     </div>
     <div class="grid2" style="margin-top:12px" id="stats"></div>
   </section>
@@ -174,6 +186,10 @@ function render(payload) {
     badge("stageBadge", "-", "b-scan");
     $("turn").textContent = "0"; $("threshold").textContent = "-";
     $("stats").innerHTML = "";
+    $("resident").textContent = "0";
+    $("residentPeak").textContent = "0";
+    $("residentLimit").textContent = "-";
+    badge("modeBadge", "普通模式", "b-scan");
     return;
   }
   box.style.display = sess.status === "error" ? "block" : "none";
@@ -186,6 +202,17 @@ function render(payload) {
   badge("stageBadge", stageText, stageCls);
   $("turn").textContent = sess.turn;
   $("threshold").textContent = sess.threshold === null ? "∞（尚未读页）" : sess.threshold;
+
+  $("resident").textContent = sess.resident;
+  $("residentPeak").textContent = sess.resident_peak;
+  $("residentLimit").textContent = sess.resident_limit;
+  const over = sess.resident_peak > sess.resident_limit;
+  $("residentPeak").style.color = over ? "var(--red)" : "var(--green)";
+  badge(
+    "modeBadge",
+    sess.memory_saving ? "省内存模式" : "普通模式",
+    sess.memory_saving ? "b-final" : "b-scan"
+  );
 
   $("stats").innerHTML = Object.entries(sess.stats).map(([sid, st]) => `
     <div class="stat"><h3>分片 ${sid}（版本 ${sess.versions[sid]}）</h3>
@@ -220,6 +247,8 @@ function render(payload) {
         <td>${cell(c.parts[keys[0]])}</td><td>${cell(c.parts[keys[1]])}</td>
         <td>${c.complete ? "已齐" : '<span class="miss">待点查</span>'}</td></tr>`;
     }).join("");
+  } else if (sess.memory_saving && (sess.status === "done" || sess.status === "error")) {
+    candBody.innerHTML = '<tr><td colspan="5" class="miss">省内存模式：本轮中间数据已释放，结果见榜单</td></tr>';
   } else {
     candBody.innerHTML = '<tr><td colspan="5" class="miss">暂无候选</td></tr>';
   }
@@ -242,8 +271,13 @@ async function refresh() {
 $("btnStart").addEventListener("click", async () => {
   const k = parseInt($("k").value, 10);
   if (!Number.isInteger(k) || k <= 0) { toast("K 必须是正整数"); return; }
-  try { render(await api("/api/start", { k })); toast("新一轮查询已开始（版本已按当前选择锁定）"); }
-  catch (e) { toast(e.message); }
+  const memory_saving = $("memSaving").checked;
+  try {
+    render(await api("/api/start", { k, memory_saving }));
+    toast(memory_saving
+      ? "新一轮省内存查询已开始（版本已锁定，常驻服务数 ≤ K + 一页行数）"
+      : "新一轮查询已开始（版本已按当前选择锁定）");
+  } catch (e) { toast(e.message); }
 });
 $("btnPause").addEventListener("click", async () => render(await api("/api/pause")));
 $("btnResume").addEventListener("click", async () => render(await api("/api/resume")));

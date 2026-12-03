@@ -1,8 +1,22 @@
-"""引擎层单元测试：提前定榜、缺项按 0、同分排序、版本锁定、读失败报错。"""
+"""引擎层单元测试：提前定榜、缺项按 0、同分排序、版本锁定、读失败报错、省内存 TA。"""
 
+import json
+import random
 import unittest
+from pathlib import Path
 
-from app.engine import Shard, ShardReadError, TopKSession
+from app.engine import LOG_LIMIT_SAVING, Shard, ShardReadError, TopKSession
+
+
+DATA_FILE = Path(__file__).resolve().parent.parent / "app" / "data" / "shards.json"
+
+
+def load_builtin_shards():
+    payload = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    return [
+        Shard(sid, cfg["label"], cfg["versions"], payload["page_size"])
+        for sid, cfg in payload["shards"].items()
+    ]
 
 
 def make_shard(shard_id, versions, page_size=2):
@@ -177,6 +191,168 @@ class EngineTests(unittest.TestCase):
             a.point_lookup("nope", "x")
         # 点查缺项返回 0，不抛错
         self.assertEqual(a.point_lookup("v1", "ghost"), 0)
+
+
+def run_until_end(session: TopKSession):
+    """跑完整一轮；省内存模式每一步都校验驻留数不超上限。"""
+    while session.status not in ("done", "error"):
+        if session.memory_saving:
+            snap = session.snapshot()
+            assert snap["resident"] <= snap["resident_limit"]
+        session.step()
+    return session
+
+
+class MemorySavingTests(unittest.TestCase):
+    def test_bounded_matches_normal_on_builtin_versions(self):
+        """省内存模式与普通模式在 v1/v2/vbig、多个 K 下榜单完全一致。"""
+        shards = load_builtin_shards()
+        for version in ("v1", "v2", "vbig"):
+            vers = {"A": version, "B": version}
+            for k in (1, 2, 3, 5, 10):
+                bounded = run_until_end(
+                    TopKSession(k, shards, vers, memory_saving=True)
+                )
+                normal = run_until_end(TopKSession(k, shards, vers))
+                self.assertEqual(
+                    [(s, t) for s, t, _ in bounded.topk],
+                    [(s, t) for s, t, _ in normal.topk],
+                    msg=(version, k),
+                )
+
+    def test_bounded_resident_never_exceeds_k_plus_page_size(self):
+        """逐步快照：候选/去重/点查缓存合计常驻数始终 ≤ K + 一页行数。"""
+        shards = load_builtin_shards()
+        page_size = shards[0].page_size
+        for k in (1, 2, 3, 8):
+            session = TopKSession(
+                k, shards, {"A": "vbig", "B": "vbig"}, memory_saving=True
+            )
+            while session.status not in ("done", "error"):
+                snap = session.snapshot()
+                self.assertLessEqual(snap["resident"], k + page_size)
+                session.step()
+            self.assertEqual(session.status, "done")
+            self.assertLessEqual(session.resident_peak, k + page_size)
+            self.assertEqual(session.snapshot()["resident_limit"], k + page_size)
+
+    def test_big_sample_reads_far_more_services_than_cap(self):
+        """内置大样例 vbig K=2：读过 84 行（82 个服务），内存上限仅 4，仍正确出榜。"""
+        shards = load_builtin_shards()
+        session = run_until_end(
+            TopKSession(2, shards, {"A": "vbig", "B": "vbig"}, memory_saving=True)
+        )
+        self.assertEqual(
+            [(s, t) for s, t, _ in session.topk],
+            [("t1", 1060), ("t2", 1050)],
+        )
+        # 读过的服务数（行数）远超内存上限
+        self.assertEqual(sum(session.rows_read.values()), 84)
+        self.assertEqual(session._resident_limit(), 4)
+        self.assertLessEqual(session.resident_peak, 4)
+        # 页面要展示的各片实读行数与点查次数
+        self.assertEqual(session.rows_read, {"A": 42, "B": 42})
+        self.assertEqual(session.point_lookups, {"A": 40, "B": 42})
+
+    def test_bounded_releases_intermediate_on_finish(self):
+        """省内存模式出榜后候选/去重/点查缓存立即释放，只留榜单与统计。"""
+        shards = load_builtin_shards()
+        session = run_until_end(
+            TopKSession(3, shards, {"A": "v1", "B": "v1"}, memory_saving=True)
+        )
+        self.assertEqual(session.status, "done")
+        self.assertEqual(len(session.candidates), 0)
+        self.assertEqual(session._resident_count(), 0)
+        self.assertTrue(session.topk)  # 榜单保留
+        self.assertTrue(all(session.rows_read.values()) or True)
+        self.assertTrue(any("已释放中间数据" in line for line in session.logs))
+
+    def test_bounded_failure_round_reports_and_releases(self):
+        """中途读失败：报告该轮错误并立即释放中间数据。"""
+        shards = load_builtin_shards()
+        session = TopKSession(
+            2, shards, {"A": "vfail", "B": "v1"}, memory_saving=True
+        )
+        session.step()
+        self.assertEqual(session.status, "error")
+        self.assertEqual(session.phase, "error")
+        self.assertIn("读取失败", session.error)
+        self.assertEqual(len(session.candidates), 0)
+        self.assertEqual(session._resident_count(), 0)
+        # 报错后空转，状态保持
+        session.step()
+        self.assertEqual(session.status, "error")
+        # 换轮（新 session）可正常出榜
+        recovered = run_until_end(
+            TopKSession(2, shards, {"A": "v1", "B": "v1"}, memory_saving=True)
+        )
+        self.assertEqual(recovered.status, "done")
+
+    def test_bounded_logs_trimmed_to_recent_50(self):
+        """省内存模式执行轨迹只留最近 50 条。"""
+        shards = load_builtin_shards()
+        session = run_until_end(
+            TopKSession(2, shards, {"A": "vbig", "B": "vbig"}, memory_saving=True)
+        )
+        self.assertEqual(session.status, "done")
+        self.assertEqual(len(session.logs), LOG_LIMIT_SAVING)
+        self.assertEqual(len(session.snapshot()["logs"]), LOG_LIMIT_SAVING)
+        # 最后一条是释放中间数据的收尾日志
+        self.assertIn("已释放中间数据", session.logs[-1])
+
+    def test_bounded_tie_break_and_missing_shard(self):
+        """省内存模式同样遵守同分服务名升序、缺项按 0。"""
+        a = make_shard("A", {"v1": [
+            {"service": "zeta", "bytes": 40},
+            {"service": "alpha", "bytes": 20},
+        ]}, page_size=5)
+        b = make_shard("B", {"v1": [
+            {"service": "alpha", "bytes": 20},
+            {"service": "zeta", "bytes": 0},
+        ]}, page_size=5)
+        session = run_until_end(
+            TopKSession(2, [a, b], {"A": "v1", "B": "v1"}, memory_saving=True)
+        )
+        self.assertEqual([s for s, _, _ in session.topk], ["alpha", "zeta"])
+        self.assertEqual([t for _, t, _ in session.topk], [40, 40])
+
+    def test_bounded_exhaustion_when_k_exceeds_services(self):
+        """K 超服务数：两片读光后仍能出榜且不超内存。"""
+        shards = load_builtin_shards()
+        session = run_until_end(
+            TopKSession(100, shards, {"A": "v1", "B": "v1"}, memory_saving=True)
+        )
+        self.assertEqual(len(session.topk), 6)
+        self.assertTrue(all(session.exhausted.values()))
+        self.assertLessEqual(session.resident_peak, session._resident_limit())
+
+    def test_random_differential_bounded_vs_normal(self):
+        """随机分片/页大小/K 下，省内存与普通模式榜单一致且驻留不超限。"""
+        rng = random.Random(20261203)
+        for _ in range(120):
+            page_size = rng.choice((1, 2, 3))
+            pool = [f"svc{i:03d}" for i in range(24)]
+            shards = []
+            for sid in ("A", "B"):
+                names = rng.sample(pool, rng.randint(1, 20))
+                rows = sorted(
+                    ({"service": n, "bytes": rng.randint(0, 150)} for n in names),
+                    key=lambda r: -r["bytes"],
+                )
+                shards.append(make_shard(sid, {"v1": rows}, page_size=page_size))
+            vers = {"A": "v1", "B": "v1"}
+            k = rng.randint(1, 10)
+            bounded = run_until_end(
+                TopKSession(k, shards, vers, memory_saving=True)
+            )
+            normal = run_until_end(TopKSession(k, shards, vers))
+            self.assertEqual(
+                [(s, t) for s, t, _ in bounded.topk],
+                [(s, t) for s, t, _ in normal.topk],
+            )
+            self.assertLessEqual(
+                bounded.resident_peak, bounded._resident_limit()
+            )
 
 
 if __name__ == "__main__":

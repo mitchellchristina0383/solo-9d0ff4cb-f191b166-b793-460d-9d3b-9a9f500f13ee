@@ -6,38 +6,516 @@
       "label": "机房 A",
       "versions": {
         "v1": [
-          {"service": "s1", "bytes": 100},
-          {"service": "s2", "bytes": 80},
-          {"service": "s3", "bytes": 30},
-          {"service": "s4", "bytes": 5}
+          {
+            "service": "s1",
+            "bytes": 100
+          },
+          {
+            "service": "s2",
+            "bytes": 80
+          },
+          {
+            "service": "s3",
+            "bytes": 30
+          },
+          {
+            "service": "s4",
+            "bytes": 5
+          }
         ],
         "v2": [
-          {"service": "s1", "bytes": 90},
-          {"service": "s2", "bytes": 70},
-          {"service": "s4", "bytes": 30},
-          {"service": "s3", "bytes": 20}
+          {
+            "service": "s1",
+            "bytes": 90
+          },
+          {
+            "service": "s2",
+            "bytes": 70
+          },
+          {
+            "service": "s4",
+            "bytes": 30
+          },
+          {
+            "service": "s3",
+            "bytes": 20
+          }
         ],
-        "vfail": {"error": "模拟分片 A 读取失败（vfail 版本）"}
+        "vfail": {
+          "error": "模拟分片 A 读取失败（vfail 版本）"
+        },
+        "vbig": [
+          {
+            "service": "t1",
+            "bytes": 1000
+          },
+          {
+            "service": "t2",
+            "bytes": 990
+          },
+          {
+            "service": "a01",
+            "bytes": 980
+          },
+          {
+            "service": "a02",
+            "bytes": 978
+          },
+          {
+            "service": "a03",
+            "bytes": 976
+          },
+          {
+            "service": "a04",
+            "bytes": 974
+          },
+          {
+            "service": "a05",
+            "bytes": 972
+          },
+          {
+            "service": "a06",
+            "bytes": 970
+          },
+          {
+            "service": "a07",
+            "bytes": 968
+          },
+          {
+            "service": "a08",
+            "bytes": 966
+          },
+          {
+            "service": "a09",
+            "bytes": 964
+          },
+          {
+            "service": "a10",
+            "bytes": 962
+          },
+          {
+            "service": "a11",
+            "bytes": 960
+          },
+          {
+            "service": "a12",
+            "bytes": 958
+          },
+          {
+            "service": "a13",
+            "bytes": 956
+          },
+          {
+            "service": "a14",
+            "bytes": 954
+          },
+          {
+            "service": "a15",
+            "bytes": 952
+          },
+          {
+            "service": "a16",
+            "bytes": 950
+          },
+          {
+            "service": "a17",
+            "bytes": 948
+          },
+          {
+            "service": "a18",
+            "bytes": 946
+          },
+          {
+            "service": "a19",
+            "bytes": 944
+          },
+          {
+            "service": "a20",
+            "bytes": 942
+          },
+          {
+            "service": "a21",
+            "bytes": 940
+          },
+          {
+            "service": "a22",
+            "bytes": 938
+          },
+          {
+            "service": "a23",
+            "bytes": 936
+          },
+          {
+            "service": "a24",
+            "bytes": 934
+          },
+          {
+            "service": "a25",
+            "bytes": 932
+          },
+          {
+            "service": "a26",
+            "bytes": 930
+          },
+          {
+            "service": "a27",
+            "bytes": 928
+          },
+          {
+            "service": "a28",
+            "bytes": 926
+          },
+          {
+            "service": "a29",
+            "bytes": 924
+          },
+          {
+            "service": "a30",
+            "bytes": 922
+          },
+          {
+            "service": "a31",
+            "bytes": 920
+          },
+          {
+            "service": "a32",
+            "bytes": 918
+          },
+          {
+            "service": "a33",
+            "bytes": 916
+          },
+          {
+            "service": "a34",
+            "bytes": 914
+          },
+          {
+            "service": "a35",
+            "bytes": 912
+          },
+          {
+            "service": "a36",
+            "bytes": 910
+          },
+          {
+            "service": "a37",
+            "bytes": 908
+          },
+          {
+            "service": "a38",
+            "bytes": 906
+          },
+          {
+            "service": "a39",
+            "bytes": 904
+          },
+          {
+            "service": "a40",
+            "bytes": 902
+          },
+          {
+            "service": "a41",
+            "bytes": 900
+          },
+          {
+            "service": "a42",
+            "bytes": 898
+          },
+          {
+            "service": "a43",
+            "bytes": 896
+          },
+          {
+            "service": "a44",
+            "bytes": 894
+          },
+          {
+            "service": "a45",
+            "bytes": 892
+          },
+          {
+            "service": "a46",
+            "bytes": 890
+          },
+          {
+            "service": "a47",
+            "bytes": 888
+          },
+          {
+            "service": "a48",
+            "bytes": 886
+          },
+          {
+            "service": "a49",
+            "bytes": 884
+          },
+          {
+            "service": "a50",
+            "bytes": 882
+          },
+          {
+            "service": "a51",
+            "bytes": 880
+          },
+          {
+            "service": "a52",
+            "bytes": 878
+          },
+          {
+            "service": "a53",
+            "bytes": 876
+          },
+          {
+            "service": "a54",
+            "bytes": 874
+          },
+          {
+            "service": "a55",
+            "bytes": 872
+          },
+          {
+            "service": "a56",
+            "bytes": 870
+          },
+          {
+            "service": "a57",
+            "bytes": 868
+          },
+          {
+            "service": "a58",
+            "bytes": 866
+          },
+          {
+            "service": "a59",
+            "bytes": 864
+          },
+          {
+            "service": "a60",
+            "bytes": 862
+          }
+        ]
       }
     },
     "B": {
       "label": "机房 B",
       "versions": {
         "v1": [
-          {"service": "s2", "bytes": 50},
-          {"service": "s4", "bytes": 2},
-          {"service": "s1", "bytes": 2},
-          {"service": "s5", "bytes": 1},
-          {"service": "s6", "bytes": 1}
+          {
+            "service": "s2",
+            "bytes": 50
+          },
+          {
+            "service": "s4",
+            "bytes": 2
+          },
+          {
+            "service": "s1",
+            "bytes": 2
+          },
+          {
+            "service": "s5",
+            "bytes": 1
+          },
+          {
+            "service": "s6",
+            "bytes": 1
+          }
         ],
         "v2": [
-          {"service": "s4", "bytes": 50},
-          {"service": "s2", "bytes": 40},
-          {"service": "s1", "bytes": 20},
-          {"service": "s5", "bytes": 1},
-          {"service": "s6", "bytes": 1}
+          {
+            "service": "s4",
+            "bytes": 50
+          },
+          {
+            "service": "s2",
+            "bytes": 40
+          },
+          {
+            "service": "s1",
+            "bytes": 20
+          },
+          {
+            "service": "s5",
+            "bytes": 1
+          },
+          {
+            "service": "s6",
+            "bytes": 1
+          }
         ],
-        "vfail": {"error": "模拟分片 B 读取失败（vfail 版本）"}
+        "vfail": {
+          "error": "模拟分片 B 读取失败（vfail 版本）"
+        },
+        "vbig": [
+          {
+            "service": "b01",
+            "bytes": 500
+          },
+          {
+            "service": "b02",
+            "bytes": 499
+          },
+          {
+            "service": "b03",
+            "bytes": 498
+          },
+          {
+            "service": "b04",
+            "bytes": 497
+          },
+          {
+            "service": "b05",
+            "bytes": 496
+          },
+          {
+            "service": "b06",
+            "bytes": 495
+          },
+          {
+            "service": "b07",
+            "bytes": 494
+          },
+          {
+            "service": "b08",
+            "bytes": 493
+          },
+          {
+            "service": "b09",
+            "bytes": 492
+          },
+          {
+            "service": "b10",
+            "bytes": 491
+          },
+          {
+            "service": "b11",
+            "bytes": 490
+          },
+          {
+            "service": "b12",
+            "bytes": 489
+          },
+          {
+            "service": "b13",
+            "bytes": 488
+          },
+          {
+            "service": "b14",
+            "bytes": 487
+          },
+          {
+            "service": "b15",
+            "bytes": 486
+          },
+          {
+            "service": "b16",
+            "bytes": 485
+          },
+          {
+            "service": "b17",
+            "bytes": 484
+          },
+          {
+            "service": "b18",
+            "bytes": 483
+          },
+          {
+            "service": "b19",
+            "bytes": 482
+          },
+          {
+            "service": "b20",
+            "bytes": 481
+          },
+          {
+            "service": "b21",
+            "bytes": 480
+          },
+          {
+            "service": "b22",
+            "bytes": 479
+          },
+          {
+            "service": "b23",
+            "bytes": 478
+          },
+          {
+            "service": "b24",
+            "bytes": 477
+          },
+          {
+            "service": "b25",
+            "bytes": 476
+          },
+          {
+            "service": "b26",
+            "bytes": 475
+          },
+          {
+            "service": "b27",
+            "bytes": 474
+          },
+          {
+            "service": "b28",
+            "bytes": 473
+          },
+          {
+            "service": "b29",
+            "bytes": 472
+          },
+          {
+            "service": "b30",
+            "bytes": 471
+          },
+          {
+            "service": "b31",
+            "bytes": 470
+          },
+          {
+            "service": "b32",
+            "bytes": 469
+          },
+          {
+            "service": "b33",
+            "bytes": 468
+          },
+          {
+            "service": "b34",
+            "bytes": 467
+          },
+          {
+            "service": "b35",
+            "bytes": 466
+          },
+          {
+            "service": "b36",
+            "bytes": 465
+          },
+          {
+            "service": "b37",
+            "bytes": 464
+          },
+          {
+            "service": "b38",
+            "bytes": 463
+          },
+          {
+            "service": "b39",
+            "bytes": 462
+          },
+          {
+            "service": "b40",
+            "bytes": 461
+          },
+          {
+            "service": "t1",
+            "bytes": 60
+          },
+          {
+            "service": "t2",
+            "bytes": 60
+          }
+        ]
       }
     }
   }
